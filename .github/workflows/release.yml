@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      SIGN_ID: Developer ID Application: Raj Joshi (${{ vars.APPLE_TEAM_ID }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tests
+        run: swift test
+
+      - name: Import signing certificate
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/rstack-signing.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" -A
+
+          P12_PATH="$RUNNER_TEMP/developer-id.p12"
+          (umask 077 && printf '%s' "$CSC_LINK" | base64 --decode > "$P12_PATH")
+          security import "$P12_PATH" -k "$KEYCHAIN" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$P12_PATH"
+
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Build, sign, notarize, and package DMG
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          (umask 077 && printf '%s' "$APPLE_API_KEY" > "$KEY_PATH")
+          trap 'rm -f "$KEY_PATH"' EXIT
+
+          make sign TEAM_ID="$TEAM_ID" SIGN_ID="$SIGN_ID"
+
+          # Notarize and staple the app bundle
+          rm -f .build/rstack-monitor.zip
+          ditto -c -k --keepParent ".build/rstack monitor.app" .build/rstack-monitor.zip
+          xcrun notarytool submit .build/rstack-monitor.zip \
+            --key "$KEY_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" \
+            --wait
+          xcrun stapler staple ".build/rstack monitor.app"
+          rm -f .build/rstack-monitor.zip
+
+          # Build signed DMG
+          rm -rf .build/dist .build/rstack-monitor.dmg .build/rstack-monitor-rw.dmg .build/mnt
+          mkdir -p .build/dist
+          ditto ".build/rstack monitor.app" ".build/dist/rstack monitor.app"
+          xcrun stapler validate ".build/dist/rstack monitor.app"
+          ln -s /Applications .build/dist/Applications
+          cp Resources/AppIcon.icns .build/dist/.VolumeIcon.icns
+          hdiutil create -volname "rstack monitor" -srcfolder .build/dist -ov -format UDRW .build/rstack-monitor-rw.dmg
+          mkdir -p .build/mnt
+          hdiutil attach .build/rstack-monitor-rw.dmg -mountpoint .build/mnt -nobrowse -quiet
+          SetFile -a C .build/mnt
+          hdiutil detach .build/mnt -quiet
+          rmdir .build/mnt
+          hdiutil convert .build/rstack-monitor-rw.dmg -format UDZO -o .build/rstack-monitor.dmg
+          rm -f .build/rstack-monitor-rw.dmg
+          codesign --force --timestamp --sign "$SIGN_ID" .build/rstack-monitor.dmg
+
+          # Notarize and staple the DMG
+          xcrun notarytool submit .build/rstack-monitor.dmg \
+            --key "$KEY_PATH" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" \
+            --wait
+          xcrun stapler staple .build/rstack-monitor.dmg
+          spctl --assess --type open --context context:primary-signature -v .build/rstack-monitor.dmg
+          spctl --assess --type execute -v ".build/rstack monitor.app"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" .build/rstack-monitor.dmg --clobber
+          else
+            gh release create "$TAG" .build/rstack-monitor.dmg \
+              --title "rstack monitor $TAG" \
+              --generate-notes
+          fi
+
+      - name: Clean up signing keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi

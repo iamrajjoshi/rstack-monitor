@@ -379,8 +379,7 @@ struct MenuContentView: View {
             Menu("Add account") {
                 Button("Claude Code") { model.startLogin(provider: .anthropic) }
                 Button("Codex") { model.startLogin(provider: .openai) }
-                Divider()
-                Button("Antigravity (Local)") { model.startLogin(provider: .antigravity) }
+                Button("Antigravity") { model.startLogin(provider: .antigravity) }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
