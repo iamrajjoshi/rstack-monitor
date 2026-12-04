@@ -92,7 +92,7 @@ private let threeUsages: [String: AccountUsage] = [
             metric: metric
         )
         switch metric {
-        case .bestAccount, .worstAccount:
+        case .combined, .bestAccount, .worstAccount:
             #expect(readings[0].fill == 62)
         case .accountsWithRoom:
             #expect(readings[0].text == "1")
@@ -121,4 +121,33 @@ private let threeUsages: [String: AccountUsage] = [
     )
     #expect(readings.count == 1)
     #expect(readings[0].provider == .anthropic)
+}
+
+@Test func combinedMetricAveragesAccountsPerProvider() {
+    let readings = MenuBarReading.all(
+        accounts: [account(.anthropic, "a@x.pl"), account(.anthropic, "b@x.pl")],
+        usage: ["anthropic:a@x.pl": usage(session: 100), "anthropic:b@x.pl": usage(session: 60)],
+        metric: .combined
+    )
+    #expect(readings.count == 1)
+    #expect(readings[0].fill == 80)
+    #expect(readings[0].text == "80%")
+}
+
+@Test func aggregatedCollapsesAllProvidersIntoSingleReading() {
+    let agg = MenuBarReading.aggregated(
+        accounts: [
+            account(.anthropic, "a@x.pl"),
+            account(.anthropic, "b@x.pl"),
+            account(.openai, "c@x.pl"),
+        ],
+        usage: [
+            "anthropic:a@x.pl": usage(session: 100),
+            "anthropic:b@x.pl": usage(session: 60),
+            "openai:c@x.pl": usage(session: 20),
+        ],
+        metric: .combined
+    )
+    #expect(agg.fill == 60)
+    #expect(agg.text == "60%")
 }

@@ -38,6 +38,8 @@ struct SettingsView: View {
 
             Toggle("Show the number next to the icon", isOn: $model.showsPercentInMenuBar)
 
+            Toggle("Combine all providers into one menu bar indicator", isOn: $model.aggregatesMenuBar)
+
             VStack(alignment: .leading, spacing: 4) {
                 // The real state lives in the system, so the binding asks the
                 // model rather than holding its own copy: macOS can refuse the

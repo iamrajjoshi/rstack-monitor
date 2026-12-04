@@ -13,6 +13,8 @@ import Foundation
 /// on different plans, so their percentages are not the same unit and summing
 /// them is arithmetic on incomparable things.
 public enum MenuBarMetric: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// Average usage across all accounts in the pool — ideal for round-robin workflows.
+    case combined
     /// "Is there somewhere fresh to work?" — the account you would switch to.
     case bestAccount
     /// "Is anything about to run out?" — the account closest to its limit.
@@ -25,6 +27,7 @@ public enum MenuBarMetric: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var title: String {
         switch self {
+        case .combined: "Combined pool"
         case .bestAccount: "Best account"
         case .worstAccount: "Busiest account"
         case .accountsWithRoom: "Accounts with room"
@@ -33,6 +36,8 @@ public enum MenuBarMetric: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var explanation: String {
         switch self {
+        case .combined:
+            "Average utilization across all accounts in each pool — ideal when round-robining across multiple accounts."
         case .bestAccount:
             "How much of the emptiest account is used — the one you would switch to. A full icon means there is nowhere left to go."
         case .worstAccount:
@@ -89,6 +94,9 @@ public struct MenuBarReading: Equatable, Sendable, Identifiable {
             let known = ids.compactMap { usage[$0]?.knownPercent }
 
             switch metric {
+            case .combined:
+                let avg = known.isEmpty ? nil : known.reduce(0, +) / Double(known.count)
+                return reading(provider: provider, percent: avg)
             case .bestAccount:
                 return reading(provider: provider, percent: known.min())
             case .worstAccount:
@@ -106,11 +114,37 @@ public struct MenuBarReading: Equatable, Sendable, Identifiable {
         }
     }
 
+    /// Collapses all accounts across every provider into a single aggregated reading.
+    public static func aggregated(
+        accounts: [Account],
+        usage: [String: AccountUsage],
+        metric: MenuBarMetric
+    ) -> (fill: Double?, text: String?) {
+        let known = accounts.compactMap { usage[$0.id]?.knownPercent }
+        guard !known.isEmpty else { return (nil, nil) }
+
+        switch metric {
+        case .combined:
+            let avg = known.reduce(0, +) / Double(known.count)
+            return (avg, "\(Int(avg.rounded()))%")
+        case .bestAccount:
+            let best = known.min()!
+            return (best, "\(Int(best.rounded()))%")
+        case .worstAccount:
+            let worst = known.max()!
+            return (worst, "\(Int(worst.rounded()))%")
+        case .accountsWithRoom:
+            let withRoom = known.filter { $0 < roomThreshold }.count
+            let used = Double(known.count - withRoom) / Double(known.count) * 100
+            return (used, "\(withRoom)/\(known.count)")
+        }
+    }
+
     private static func reading(provider: Provider, percent: Double?) -> MenuBarReading {
         MenuBarReading(
             provider: provider,
             fill: percent,
-            text: percent.map { "\(Int($0))%" }
+            text: percent.map { "\(Int($0.rounded()))%" }
         )
     }
 }

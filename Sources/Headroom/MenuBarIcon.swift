@@ -20,11 +20,101 @@ enum MenuBarIcon {
 
     @MainActor
     static func label(for model: AppModel) -> some View {
-        Image(nsImage: image(
-            readings: model.menuBarReadings,
-            showsPercent: model.showsPercentInMenuBar,
-            renewalDue: model.hasRenewalDue()
-        ))
+        let rendered: NSImage
+        if model.aggregatesMenuBar {
+            let agg = model.aggregatedMenuBarReading
+            rendered = aggregatedImage(
+                fill: agg.fill,
+                text: model.showsPercentInMenuBar ? agg.text : nil,
+                renewalDue: model.hasRenewalDue()
+            )
+        } else {
+            rendered = image(
+                readings: model.menuBarReadings,
+                showsPercent: model.showsPercentInMenuBar,
+                renewalDue: model.hasRenewalDue()
+            )
+        }
+        return Image(nsImage: rendered)
+    }
+
+    /// Single compact 3-bar rstack glyph + aggregated percentage + mini fill bar.
+    static func aggregatedImage(
+        fill: Double?,
+        text: String?,
+        renewalDue: Bool = false
+    ) -> NSImage {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: textFont,
+            .foregroundColor: NSColor.black,
+        ]
+        let displayText = text ?? (fill == nil ? nil : nil)
+        let textSize = displayText.map { ($0 as NSString).size(withAttributes: attributes) } ?? .zero
+
+        var width: CGFloat = logoSize
+        if displayText != nil {
+            width += logoToMetric + max(textSize.width, 24)
+        } else {
+            width += logoToMetric + compactGaugeWidth
+        }
+        if renewalDue { width += beforeDot + dotSize }
+
+        let image = NSImage(size: NSSize(width: ceil(width), height: height), flipped: false) { _ in
+            var x: CGFloat = 0
+            // Mini 3-bar rstack telemetry glyph
+            drawThreeBarGlyph(in: NSRect(x: x, y: (height - logoSize) / 2, width: logoSize, height: logoSize))
+            x += logoSize + logoToMetric
+
+            if let displayText {
+                let colWidth = max(textSize.width, 24)
+                let textX = x + (colWidth - textSize.width) / 2
+                let textY = (height - textSize.height) / 2 + 1.5
+                (displayText as NSString).draw(at: NSPoint(x: textX, y: textY), withAttributes: attributes)
+                drawHorizontalBar(
+                    fill: fill,
+                    in: NSRect(x: x, y: 1.5, width: colWidth, height: barHeight)
+                )
+                x += colWidth
+            } else {
+                drawVerticalGauge(
+                    fill: fill,
+                    in: NSRect(x: x, y: 2, width: compactGaugeWidth, height: height - 4)
+                )
+                x += compactGaugeWidth
+            }
+
+            if renewalDue {
+                x += beforeDot
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: NSRect(
+                    x: x,
+                    y: (height - dotSize) / 2,
+                    width: dotSize,
+                    height: dotSize
+                )).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    private static func drawThreeBarGlyph(in rect: NSRect) {
+        let barW: CGFloat = 2.6
+        let gap: CGFloat = 1.7
+        let heights: [CGFloat] = [0.72, 0.48, 0.92]
+        let totalW = CGFloat(heights.count) * barW + CGFloat(heights.count - 1) * gap
+        let startX = rect.minX + (rect.width - totalW) / 2
+        NSColor.black.setFill()
+        for (i, h) in heights.enumerated() {
+            let bx = startX + CGFloat(i) * (barW + gap)
+            let bh = max(3, rect.height * h)
+            NSBezierPath(
+                roundedRect: NSRect(x: bx, y: rect.minY, width: barW, height: bh),
+                xRadius: 1.0,
+                yRadius: 1.0
+            ).fill()
+        }
     }
 
     static func image(

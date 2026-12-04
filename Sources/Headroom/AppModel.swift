@@ -26,6 +26,10 @@ final class AppModel {
         didSet { preferences.showsPercentInMenuBar = showsPercentInMenuBar }
     }
 
+    var aggregatesMenuBar = Preferences().aggregatesMenuBar {
+        didSet { preferences.aggregatesMenuBar = aggregatesMenuBar }
+    }
+
     /// How each section arranges its accounts, and the arrangement itself.
     /// Mirrored here rather than read from `Preferences` on every access,
     /// because `@Observable` tracks stored properties — a computed read of
@@ -268,6 +272,10 @@ final class AppModel {
     /// tested without a running app.
     var menuBarReadings: [MenuBarReading] {
         MenuBarReading.all(accounts: accounts, usage: usage, metric: menuBarMetric)
+    }
+
+    var aggregatedMenuBarReading: (fill: Double?, text: String?) {
+        MenuBarReading.aggregated(accounts: accounts, usage: usage, metric: menuBarMetric)
     }
 
     /// See `AccountStore.reload(keeping:)` — the logic lives in the core so it
