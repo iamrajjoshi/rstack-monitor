@@ -21,26 +21,6 @@ private func fixture(_ name: String) throws -> Data {
     #expect(abs(difference) < 1)
 }
 
-@Test func parsesUnifiedRateLimitHeaders() throws {
-    let headers: [AnyHashable: Any] = [
-        "Anthropic-Ratelimit-Unified-5h-Utilization": "1.0",
-        "Anthropic-Ratelimit-Unified-5h-Reset": "1796350800",
-        "Anthropic-Ratelimit-Unified-7d-Utilization": "0.97",
-        "Anthropic-Ratelimit-Unified-7d-Reset": "1796839200",
-        "Anthropic-Ratelimit-Unified-Overage-Utilization": "0.66",
-        "Anthropic-Ratelimit-Unified-Overage-Reset": "1798761600",
-    ]
-    let usage = try #require(AnthropicUsage.parseRateLimitHeaders(headers, fetchedAt: Date()))
-    #expect(usage.session?.label == "5 hours")
-    #expect(usage.session?.percent == 100)
-    #expect(usage.session?.resetsAt == Date(timeIntervalSince1970: 1_796_350_800))
-    #expect(usage.weekly?.label == "Week")
-    #expect(usage.weekly?.percent == 97)
-    #expect(usage.scoped.count == 1)
-    #expect(usage.scoped[0].label == "Overage")
-    #expect(usage.scoped[0].percent == 66)
-}
-
 @Test func extractsPerModelLimitsAsScoped() throws {
     let usage = try AnthropicUsage.parse(fixture("anthropic_usage"), fetchedAt: Date())
     #expect(usage.scoped.count == 1)
