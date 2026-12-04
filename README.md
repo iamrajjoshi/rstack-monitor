@@ -1,8 +1,8 @@
-# rstack-monitor
+# <img src="Screenshots/icon.png" width="40" align="top" alt=""> rstack-monitor
 
-macOS menu bar app for monitoring rate-limit headroom across **Claude Code**, **Codex**, and **Antigravity** accounts.
+Native macOS menu bar monitor for rate limits, pace, and usage across **Claude Code**, **Codex**, and **Antigravity** accounts.
 
-Forked from [MariuszT/headroom-ai](https://github.com/MariuszT/headroom-ai) with Antigravity transcript tracking adapted from [muradjabir/gemini_usage_menubar](https://github.com/muradjabir/gemini_usage_menubar).
+Built for the `rstack` suite — zero third-party dependencies, dark dot-matrix UI, per-provider vector logos in the menu bar, window pace markers, and Developer ID–signed DMG releases.
 
 ## Install
 
@@ -14,7 +14,7 @@ Forked from [MariuszT/headroom-ai](https://github.com/MariuszT/headroom-ai) with
 
 ### Build from source
 
-Requires macOS 14+ and Swift 6 (no third-party dependencies):
+Requires macOS 14+ and Swift 6:
 
 ```sh
 git clone https://github.com/iamrajjoshi/rstack-monitor.git
@@ -23,35 +23,38 @@ make app
 open ".build/rstack monitor.app"
 ```
 
-Run tests:
+Run the test suite:
 
 ```sh
 swift test
 ```
 
-## Supported Providers
+## Features
 
-- **Claude Code** — OAuth login; tracks 5-hour, weekly, per-model, and overage limits (with automatic unified rate-limit header fallback when `/api/oauth/usage` returns 429) plus banked limit resets.
-- **Codex** — OAuth login (port 1455); tracks 5-hour and weekly limits, usage-based Business plans, and banked reset credits.
-- **Antigravity** — Reads local `transcript.jsonl` files from `~/.gemini/*/brain/` and `~/.rstack/userdata/providers/antigravity/*/*/brain/`, tracking daily and 7-day totals plus active model tiers (Neon, Hydrogen, Carbon, Argon, Claude, Flash).
+- **Menu bar telemetry:** Distinct vector logos for Claude Code, Codex, and Antigravity paired with live percentages and mini fill bars.
+- **Claude Code:** Multi-account OAuth login tracking 5-hour, weekly, per-model, and overage windows plus banked limit resets — with automatic fallback to Anthropic's `anthropic-ratelimit-unified-*` response headers when `/api/oauth/usage` returns 429.
+- **Codex:** Multi-account OAuth login (port 1455) tracking 5-hour and weekly windows, available credit balances, usage-based Business plans (`spend_control`), and banked reset credits.
+- **Antigravity:** Queries the live local Antigravity Connect-RPC (`RetrieveUserQuotaSummary`) for real `Gemini`, `Argon`, `Carbon`, `Flash`, and `Claude / GPT` quota pools. On GCP-managed Enterprise tiers without consumer caps, displays real daily/weekly prompt counts from `~/.gemini/*/brain/` and `~/.rstack/userdata/providers/antigravity/` with an optional daily budget in Settings.
+- **Window pace & burn-rate:** Every timed window shows an elapsed-time tick mark on its bar, turning amber with an estimated time-to-limit tooltip when burning ahead of pace.
+- **Today's token strip & plan badges:** Quiet footer readout (`Today · tok · cache %`) and per-account tier badges (`Pro`, `Team`, `Business`, `Max`, `Ultra`).
 
-## Signing & Releases
+## Releases & Signing
 
-Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, Developer ID–signs, notarizes, staples, and publishes `rstack-monitor.dmg` to GitHub Releases.
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which tests, builds, Developer ID–signs, notarizes, staples, and publishes `rstack-monitor.dmg` to GitHub Releases.
 
-Local signing targets in [`Makefile`](Makefile):
-- `make app` — builds `.build/rstack monitor.app` (signs with Developer ID if present in keychain, ad-hoc otherwise).
+Local targets in [`Makefile`](Makefile):
+- `make app` — builds `.build/rstack monitor.app` (Developer ID–signed if present in keychain, ad-hoc otherwise).
 - `make sign` — signs with hardened runtime and secure timestamp.
-- `make release` — signs, notarizes, staples, and builds `.build/rstack-monitor.dmg`.
+- `make release` — signs, notarizes, staples, and packages `.build/rstack-monitor.dmg`.
 
 ## Storage
 
-OAuth tokens are stored in the login keychain under `com.iamrajjoshi.rstack-monitor`.
+OAuth tokens are stored in your login keychain under `com.iamrajjoshi.rstack-monitor`.
 
 ## Credits
 
-- [MariuszT/headroom-ai](https://github.com/MariuszT/headroom-ai) — base macOS app and Claude Code / Codex clients
-- [muradjabir/gemini_usage_menubar](https://github.com/muradjabir/gemini_usage_menubar) — Antigravity / Gemini transcript tracking logic
+- Originally forked from [MariuszT/headroom-ai](https://github.com/MariuszT/headroom-ai) (MIT)
+- Local Antigravity transcript scanning adapted from [muradjabir/gemini_usage_menubar](https://github.com/muradjabir/gemini_usage_menubar)
 
 ## License
 
