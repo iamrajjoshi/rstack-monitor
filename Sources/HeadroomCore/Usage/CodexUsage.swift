@@ -19,7 +19,13 @@ public enum CodexUsage {
             let overageLimitReached: Bool?
         }
         struct SpendControl: Decodable {
+            struct IndividualLimit: Decodable {
+                let used: Double?
+                let limit: Double?
+                let resetAt: Double?
+            }
             let reached: Bool?
+            let individualLimit: IndividualLimit?
         }
         let email: String?
         let planType: String?
@@ -100,6 +106,7 @@ public enum CodexUsage {
 
         var session = window(response.rateLimit?.primaryWindow, label: "5 hours")
         let weekly = window(response.rateLimit?.secondaryWindow, label: "Week")
+        var statusNote: String?
 
         // Usage-based Business plans (e.g. `self_serve_business_usage_based`)
         // have no fixed 5-hour/weekly rate-limit windows; they report credits
@@ -109,13 +116,19 @@ public enum CodexUsage {
                 || response.credits?.value?.hasCredits == true
                 || response.credits?.value?.unlimited == true
             if isUsageBased {
-                let capped = response.credits?.value?.overageLimitReached == true
-                    || response.spendControl?.value?.reached == true
-                session = LimitWindow(
-                    percent: capped ? 100 : 0,
-                    resetsAt: nil,
-                    label: "Usage-based"
-                )
+                if let ind = response.spendControl?.value?.individualLimit,
+                   let used = ind.used, let limit = ind.limit, limit > 0 {
+                    session = LimitWindow(
+                        percent: min(max((used / limit) * 100, 0), 100),
+                        resetsAt: ind.resetAt.map { Date(timeIntervalSince1970: $0) },
+                        label: "Spend cap"
+                    )
+                } else if response.credits?.value?.overageLimitReached == true
+                            || response.spendControl?.value?.reached == true {
+                    session = LimitWindow(percent: 100, resetsAt: nil, label: "Spend cap")
+                } else {
+                    statusNote = "Usage-based plan — no fixed rate limits."
+                }
             }
         }
 
@@ -125,7 +138,8 @@ public enum CodexUsage {
             scoped: [],
             fetchedAt: fetchedAt,
             staleness: .fresh,
-            resets: resets(from: response.rateLimitResetCredits?.value)
+            resets: resets(from: response.rateLimitResetCredits?.value),
+            statusNote: statusNote
         )
         return (usage, response.email, response.planType)
     }

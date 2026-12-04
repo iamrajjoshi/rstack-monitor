@@ -25,7 +25,7 @@ public enum AccountNote {
         // Said even for a cached reading: how old the silence is matters less
         // than that it is silence.
         if usage.windows.isEmpty {
-            return "Checked, but the provider reported no limits."
+            return usage.statusNote ?? "Checked, but the provider reported no limits."
         }
 
         if case .cached(let since) = usage.staleness {

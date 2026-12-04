@@ -299,18 +299,180 @@ public enum AntigravityUsage {
             staleness: .fresh
         )
     }
+
+    // MARK: - Live Connect-RPC Quota Parsing
+
+    private struct QuotaSummaryEnvelope: Decodable {
+        struct ResponseBody: Decodable {
+            struct Group: Decodable {
+                struct Bucket: Decodable {
+                    let bucketId: String?
+                    let displayName: String?
+                    let remainingFraction: Double?
+                    let resetTime: String?
+                }
+                let displayName: String?
+                let buckets: [Bucket]?
+            }
+            let groups: [Group]?
+        }
+        let response: ResponseBody?
+    }
+
+    /// Parses `RetrieveUserQuotaSummary` JSON from the local Antigravity
+    /// Connect-RPC server into real per-pool `AccountUsage` windows.
+    public static func parseQuotaSummary(_ data: Data, fetchedAt: Date = Date()) -> AccountUsage? {
+        guard let envelope = try? JSONDecoder().decode(QuotaSummaryEnvelope.self, from: data),
+              let groups = envelope.response?.groups,
+              !groups.isEmpty
+        else { return nil }
+
+        let allBuckets = groups.flatMap { $0.buckets ?? [] }
+        guard !allBuckets.isEmpty else { return nil }
+
+        func pool(for bucket: QuotaSummaryEnvelope.ResponseBody.Group.Bucket) -> String {
+            let key = "\(bucket.bucketId ?? "") \(bucket.displayName ?? "")".lowercased()
+            if key.contains("flash") { return "Gemini Flash" }
+            if key.contains("claude") || key.contains("gpt") || key.contains("opus") || key.contains("sonnet") {
+                return "Claude / GPT"
+            }
+            return "Gemini Pro"
+        }
+
+        let isoWithFrac = ISO8601DateFormatter()
+        isoWithFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoPlain = ISO8601DateFormatter()
+        isoPlain.formatOptions = [.withInternetDateTime]
+
+        // Track the tightest (lowest remainingFraction) bucket in each pool.
+        var tightest: [String: (remaining: Double, resetsAt: Date?)] = [:]
+        for bucket in allBuckets {
+            guard let remaining = bucket.remainingFraction else { continue }
+            let clamped = min(max(remaining, 0), 1)
+            let name = pool(for: bucket)
+            let resetDate = bucket.resetTime.flatMap { isoWithFrac.date(from: $0) ?? isoPlain.date(from: $0) }
+            if let existing = tightest[name] {
+                if clamped < existing.remaining {
+                    tightest[name] = (clamped, resetDate ?? existing.resetsAt)
+                } else if existing.resetsAt == nil, let resetDate {
+                    tightest[name] = (existing.remaining, resetDate)
+                }
+            } else {
+                tightest[name] = (clamped, resetDate)
+            }
+        }
+
+        let orderedNames = ["Gemini Pro", "Gemini Flash", "Claude / GPT"]
+        let windows: [LimitWindow] = orderedNames.compactMap { name in
+            guard let entry = tightest[name] else { return nil }
+            let usedPercent = min(max((1.0 - entry.remaining) * 100.0, 0), 100)
+            return LimitWindow(percent: usedPercent, resetsAt: entry.resetsAt, label: name)
+        }
+
+        guard !windows.isEmpty else { return nil }
+        return AccountUsage(
+            session: windows.first,
+            weekly: windows.count > 1 ? windows[1] : nil,
+            scoped: Array(windows.dropFirst(2)),
+            fetchedAt: fetchedAt,
+            staleness: .fresh
+        )
+    }
+}
+
+/// Accepts self-signed TLS certificates on loopback (`127.0.0.1`) only.
+private final class LoopbackTLSDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           challenge.protectionSpace.host == "127.0.0.1",
+           let trust = challenge.protectionSpace.serverTrust {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
 }
 
 public struct AntigravityUsageClient: UsageProvider {
     private let brainRootsProvider: @Sendable () -> [URL]
+    private let preferLiveRPC: Bool
 
-    public init(brainRootsProvider: @escaping @Sendable () -> [URL] = { AntigravityUsage.defaultBrainRoots() }) {
+    public init(
+        brainRootsProvider: @escaping @Sendable () -> [URL] = { AntigravityUsage.defaultBrainRoots() },
+        preferLiveRPC: Bool = true
+    ) {
         self.brainRootsProvider = brainRootsProvider
+        self.preferLiveRPC = preferLiveRPC
     }
 
     public func fetch(account: Account) async throws -> AccountUsage {
         let now = Date()
+        if preferLiveRPC, let live = await fetchLiveQuotaSummary(fetchedAt: now) {
+            return live
+        }
         let counts = AntigravityUsage.scan(brainRoots: brainRootsProvider(), now: now)
         return AntigravityUsage.usage(from: counts, fetchedAt: now)
+    }
+
+    private func fetchLiveQuotaSummary(fetchedAt: Date) async -> AccountUsage? {
+        let ports = discoverListeningPorts()
+        guard !ports.isEmpty else { return nil }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 2.0
+        config.timeoutIntervalForResource = 3.0
+        let delegate = LoopbackTLSDelegate()
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+
+        for port in ports {
+            guard let url = URL(string: "https://127.0.0.1:\(port)/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary") else {
+                continue
+            }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = Data("{}".utf8)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
+
+            guard let (data, response) = try? await session.data(for: request),
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let parsed = AntigravityUsage.parseQuotaSummary(data, fetchedAt: fetchedAt)
+            else { continue }
+            return parsed
+        }
+        return nil
+    }
+
+    /// Finds loopback TCP ports currently bound by local `antigravity` processes.
+    private func discoverListeningPorts() -> [Int] {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        proc.arguments = ["-nP", "-iTCP", "-sTCP:LISTEN", "-a", "-c", "antigravi"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return []
+        }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        var ports: [Int] = []
+        for line in output.split(separator: "\n") {
+            guard let range = line.range(of: "127.0.0.1:") else { continue }
+            let after = line[range.upperBound...]
+            let digits = after.prefix(while: { $0.isNumber })
+            if let port = Int(digits), !ports.contains(port) {
+                ports.append(port)
+            }
+        }
+        return ports
     }
 }

@@ -105,12 +105,37 @@ struct AntigravityUsageTests {
         let account = Account(provider: .antigravity, email: "Local", expiresAt: .distantFuture)
         try store.upsert(account)
 
-        let client = AntigravityUsageClient(brainRootsProvider: { [] })
+        let client = AntigravityUsageClient(brainRootsProvider: { [] }, preferLiveRPC: false)
         let poller = Poller(store: store, providers: [.antigravity: client])
 
         let first = await poller.refreshOne(account: account)
         let second = await poller.refreshOne(account: account)
         #expect(first.staleness == .fresh)
         #expect(second.staleness == .fresh)
+    }
+
+    @Test func parsesLiveConnectRPCQuotaSummaryPools() throws {
+        let json = """
+        {
+          "response": {
+            "groups": [
+              {
+                "displayName": "All Models",
+                "buckets": [
+                  {"bucketId": "gemini-4-neon-medium", "displayName": "Gemini 4 Neon (Medium)", "remainingFraction": 0.75, "resetTime": "2026-12-04T06:00:00Z"},
+                  {"bucketId": "gemini-4-carbon-medium", "displayName": "Gemini 4 Carbon (Medium)", "remainingFraction": 0.9},
+                  {"bucketId": "gemini-3.8-flash-medium", "displayName": "Gemini 3.8 Flash (Medium)", "remainingFraction": 1.0},
+                  {"bucketId": "claude-opus", "displayName": "Claude Opus", "remainingFraction": 0.4, "resetTime": "2026-12-04T08:00:00Z"}
+                ]
+              }
+            ]
+          }
+        }
+        """
+        let usage = try #require(AntigravityUsage.parseQuotaSummary(Data(json.utf8)))
+        #expect(usage.windows.map(\.label) == ["Gemini Pro", "Gemini Flash", "Claude / GPT"])
+        #expect(usage.windows[0].percent == 25)
+        #expect(usage.windows[1].percent == 0)
+        #expect(usage.windows[2].percent == 60)
     }
 }

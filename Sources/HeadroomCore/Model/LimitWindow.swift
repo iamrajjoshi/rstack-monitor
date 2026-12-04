@@ -31,6 +31,9 @@ public struct AccountUsage: Equatable, Sendable {
     /// Banked limit resets, when the provider reported any. `nil` is both "none"
     /// and "nothing known" — the row shows nothing either way.
     public let resets: ResetCredits?
+    /// Optional informational note when a valid plan has no fixed rate-limit windows
+    /// (for example, Codex usage-based Business plans without a personal spend cap).
+    public let statusNote: String?
 
     public init(
         session: LimitWindow?,
@@ -38,7 +41,8 @@ public struct AccountUsage: Equatable, Sendable {
         scoped: [LimitWindow],
         fetchedAt: Date,
         staleness: Staleness,
-        resets: ResetCredits? = nil
+        resets: ResetCredits? = nil,
+        statusNote: String? = nil
     ) {
         self.session = session
         self.weekly = weekly
@@ -46,6 +50,7 @@ public struct AccountUsage: Equatable, Sendable {
         self.fetchedAt = fetchedAt
         self.staleness = staleness
         self.resets = resets
+        self.statusNote = statusNote
     }
 
     /// Every window there is anything to say about, in the order the panel
