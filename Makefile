@@ -1,10 +1,8 @@
-# The DMG's name carries no space on purpose: GitHub rewrites spaces in release
-# asset names, and the download link on tarnaski.pl points at a fixed filename.
-APP     = ".build/Headroom AI.app"
+APP     = ".build/rstack monitor.app"
 DIST    = .build/dist
-DMG     = .build/Headroom-AI.dmg
-ZIP     = .build/Headroom-AI.zip
-DMG_RW  = .build/headroom-rw.dmg
+DMG     = .build/rstack-monitor.dmg
+ZIP     = .build/rstack-monitor.zip
+DMG_RW  = .build/rstack-monitor-rw.dmg
 MOUNT   = .build/mnt
 
 # Release signing. Override TEAM_ID / SIGN_ID if using a different identity.
@@ -12,7 +10,7 @@ TEAM_ID ?= UJ3CRG4CSM
 SIGN_ID ?= Developer ID Application: Raj Joshi ($(TEAM_ID))
 
 # Credentials for notarytool (App Store Connect API key or keychain profile).
-NOTARY_PROFILE ?= headroom-notary
+NOTARY_PROFILE ?= rstack-monitor-notary
 
 .PHONY: app run test clean bundle icon sign staple dmg notarize release
 
@@ -74,15 +72,12 @@ staple: sign
 dmg: staple
 	rm -rf $(DIST) $(DMG)
 	mkdir -p $(DIST)
-	ditto $(APP) "$(DIST)/Headroom AI.app"
-	xcrun stapler validate "$(DIST)/Headroom AI.app"
+	ditto $(APP) "$(DIST)/rstack monitor.app"
+	xcrun stapler validate "$(DIST)/rstack monitor.app"
 	ln -s /Applications $(DIST)/Applications
 	cp Resources/AppIcon.icns $(DIST)/.VolumeIcon.icns
-	# The custom icon bit lives on the volume and can only be set while the
-	# volume is writable, so the image is built read-write, stamped, and only
-	# then compressed. Without it the disk image shows the generic one.
 	rm -f $(DMG_RW); rm -rf $(MOUNT)
-	hdiutil create -volname "Headroom AI" -srcfolder $(DIST) -ov -format UDRW $(DMG_RW)
+	hdiutil create -volname "rstack monitor" -srcfolder $(DIST) -ov -format UDRW $(DMG_RW)
 	mkdir -p $(MOUNT)
 	hdiutil attach $(DMG_RW) -mountpoint $(MOUNT) -nobrowse -quiet
 	SetFile -a C $(MOUNT)

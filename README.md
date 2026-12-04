@@ -1,4 +1,4 @@
-# Headroom AI
+# rstack-monitor
 
 macOS menu bar app for monitoring rate-limit headroom across **Claude Code**, **Codex**, and **Antigravity** accounts.
 
@@ -20,7 +20,7 @@ Forked from [MariuszT/headroom-ai](https://github.com/MariuszT/headroom-ai) with
 
 ```sh
 make app
-open ".build/Headroom AI.app"
+open ".build/rstack monitor.app"
 ```
 
 Run tests:
@@ -33,13 +33,13 @@ swift test
 
 `Makefile` defaults to Developer ID signing for Team ID `UJ3CRG4CSM`.
 
-- `make app` — builds `.build/Headroom AI.app` and signs with Developer ID if present in the keychain (falls back to ad-hoc signing otherwise).
+- `make app` — builds `.build/rstack monitor.app` and signs with Developer ID if present in the keychain (falls back to ad-hoc signing otherwise).
 - `make sign` — signs with hardened runtime and secure timestamp.
-- `make release` — signs, notarizes, staples, and builds `.build/Headroom-AI.dmg`.
+- `make release` — signs, notarizes, staples, and builds `.build/rstack-monitor.dmg`.
 
 ## Storage
 
-OAuth tokens are stored in the login keychain under `com.iamrajjoshi.headroom`.
+OAuth tokens are stored in the login keychain under `com.iamrajjoshi.rstack-monitor`.
 
 ## Credits
 

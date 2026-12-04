@@ -32,7 +32,7 @@ public struct KeychainSecretStore: SecretStore {
     }
 
     public static let `default` = KeychainSecretStore(
-        service: "com.iamrajjoshi.headroom",
+        service: "com.iamrajjoshi.rstack-monitor",
         account: "accounts"
     )
 

@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Headroom AI</string>
-    <key>CFBundleDisplayName</key><string>Headroom AI</string>
-    <key>CFBundleIdentifier</key><string>com.iamrajjoshi.headroom</string>
+    <key>CFBundleName</key><string>rstack monitor</string>
+    <key>CFBundleDisplayName</key><string>rstack monitor</string>
+    <key>CFBundleIdentifier</key><string>com.iamrajjoshi.rstack-monitor</string>
     <key>CFBundleExecutable</key><string>Headroom</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>

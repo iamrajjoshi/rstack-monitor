@@ -405,7 +405,7 @@ struct MenuContentView: View {
                 Image(systemName: "power")
             }
             .buttonStyle(.borderless)
-            .help("Quit Headroom AI")
+            .help("Quit rstack monitor")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
