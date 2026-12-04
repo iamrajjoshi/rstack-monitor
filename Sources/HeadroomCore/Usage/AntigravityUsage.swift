@@ -364,6 +364,12 @@ public enum AntigravityUsage {
             }
         }
 
+        // GCP-managed Enterprise tiers (e.g. `gcp-ge-plus-tier`) return a placeholder
+        // summary where every bucket reports `remainingFraction == 1.0` with no `resetTime`.
+        // Reject that placeholder so the client falls back to local transcript tracking.
+        let hasRealSignal = tightest.values.contains { $0.remaining < 1.0 || $0.resetsAt != nil }
+        guard hasRealSignal else { return nil }
+
         let orderedNames = ["Gemini", "Argon", "Carbon", "Flash", "Claude / GPT"]
         let windows: [LimitWindow] = orderedNames.compactMap { name in
             guard let entry = tightest[name] else { return nil }
