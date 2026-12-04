@@ -228,6 +228,7 @@ final class AppModel {
             providers: [
                 .anthropic: AnthropicUsageClient(),
                 .openai: CodexUsageClient(),
+                .antigravity: AntigravityUsageClient(),
             ],
             oauth: [
                 .anthropic: AnthropicOAuth(),

@@ -157,7 +157,7 @@ public actor Poller {
             if current.needsReauth {
                 var cleared = current
                 cleared.needsReauth = false
-                try? store.update(cleared)
+                _ = try? store.update(cleared)
             }
             await increaseBackoff(account.id)
             let named = account.organizationName.map { "\"\($0)\"" } ?? "This organisation"
@@ -174,7 +174,7 @@ public actor Poller {
             // to say so.
             var flagged = current
             flagged.needsReauth = true
-            try? store.update(flagged)
+            _ = try? store.update(flagged)
             await increaseBackoff(account.id)
             return await lastValueOr(account: account, description: "Rejected by the provider. Sign in again to renew it.")
         } catch {
@@ -254,7 +254,7 @@ public actor Poller {
             }
         } catch OAuthError.invalidGrant {
             current.needsReauth = true
-            try? store.update(current)
+            _ = try? store.update(current)
             return .failed(await lastValueOr(account: account, description: "Rejected by the provider. Sign in again to renew it."))
         } catch {
             await increaseBackoff(account.id)
@@ -276,7 +276,9 @@ public actor Poller {
         interval: TimeInterval = Poller.baseInterval
     ) async -> AccountUsage {
         let now = await clock()
-        if let last = lastAttempt[account.id], now.timeIntervalSince(last) < Self.minimumInterval {
+        if !account.provider.isLocal,
+           let last = lastAttempt[account.id],
+           now.timeIntervalSince(last) < Self.minimumInterval {
             return await lastValueOr(
                 account: account,
                 description: "Checked moments ago. Waiting before the next one."
@@ -430,7 +432,9 @@ public actor Poller {
 
         for account in accounts {
             if forced {
-                if let last = lastAttempt[account.id], now.timeIntervalSince(last) < Self.minimumInterval {
+                if !account.provider.isLocal,
+                   let last = lastAttempt[account.id],
+                   now.timeIntervalSince(last) < Self.minimumInterval {
                     let result = await lastValueOr(account: account, description: "Checked moments ago. Waiting before the next one.")
                     results[account.id] = result
                     await onResult?(account.id, result)
@@ -443,10 +447,12 @@ public actor Poller {
                 await onResult?(account.id, result)
                 continue
             }
-            if previousWasQueried {
+            if previousWasQueried && !account.provider.isLocal {
                 try? await Task.sleep(for: .milliseconds(400))
             }
-            previousWasQueried = true
+            if !account.provider.isLocal {
+                previousWasQueried = true
+            }
             let result = await refresh(account: account, interval: interval)
             results[account.id] = result
             await onResult?(account.id, result)

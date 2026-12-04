@@ -110,22 +110,19 @@ private func emails(
 // MARK: - Section order
 
 @Test func sectionsFollowTheStoredOrder() {
-    #expect(AccountOrdering.sections(["openai", "anthropic"]) == [.openai, .anthropic])
+    #expect(AccountOrdering.sections(["openai", "antigravity", "anthropic"]) == [.openai, .antigravity, .anthropic])
 }
 
 @Test func sectionsFallBackToTheBuiltInOrderWhenNothingIsStored() {
     #expect(AccountOrdering.sections([]) == Provider.allCases)
 }
 
-/// A provider added in a later version is in no stored order yet — it has to
-/// appear anyway, rather than vanish from the panel.
 @Test func sectionsAppendProvidersMissingFromTheStoredOrder() {
-    #expect(AccountOrdering.sections(["openai"]) == [.openai, .anthropic])
+    #expect(AccountOrdering.sections(["openai"]) == [.openai, .anthropic, .antigravity])
 }
 
-/// Every provider appears exactly once however damaged the stored value is.
 @Test func sectionsIgnoreUnknownAndRepeatedIdentifiers() {
-    #expect(AccountOrdering.sections(["nonsense", "openai", "openai"]) == [.openai, .anthropic])
+    #expect(AccountOrdering.sections(["nonsense", "openai", "openai"]) == [.openai, .anthropic, .antigravity])
 }
 
 // MARK: - Reordering after a drop

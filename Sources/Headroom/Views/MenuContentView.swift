@@ -52,23 +52,16 @@ struct MenuContentView: View {
     /// single column.
     private var isWide: Bool { model.accounts.count > 1 }
 
-    /// `.topLeading` matters: cells in a row differ in height whenever one
-    /// carries a note the other does not, and centred cells then sit at
-    /// different heights, so neither the addresses nor the limit lines line up
-    /// across the row.
     private var columns: [GridItem] {
         isWide
             ? [
-                GridItem(.flexible(), spacing: 12, alignment: .topLeading),
-                GridItem(.flexible(), spacing: 12, alignment: .topLeading),
+                GridItem(.flexible(), spacing: 8, alignment: .topLeading),
+                GridItem(.flexible(), spacing: 8, alignment: .topLeading),
               ]
             : [GridItem(.flexible(), alignment: .topLeading)]
     }
 
-    /// Wide enough that a cell fits a label, a bar worth looking at, a
-    /// percentage and a full reset date without truncating any of them —
-    /// "11 Sep 08:00" alone needs 66 pt.
-    private var panelWidth: CGFloat { isWide ? 560 : 380 }
+    private var panelWidth: CGFloat { isWide ? 580 : 380 }
 
     /// The account whose renewal is being edited, or none. Held here rather
     /// than in the cell because the editor is drawn over the whole panel.
@@ -80,6 +73,8 @@ struct MenuContentView: View {
         // half the difference. The editor's layer fills the window on its own,
         // so its card stays centred.
         ZStack(alignment: .top) {
+            DotMatrixBackdrop()
+
             VStack(alignment: .leading, spacing: 0) {
                 if showingSettings {
                     SettingsView(model: model, close: { showingSettings = false })
@@ -222,7 +217,9 @@ struct MenuContentView: View {
             EmptyView()
         case .running(let provider):
             bannerRow(
-                text: "Signing in to \(provider.displayName) — finish in your browser.",
+                text: provider.isLocal
+                    ? "Connecting \(provider.displayName)…"
+                    : "Signing in to \(provider.displayName) — finish in your browser.",
                 tint: .secondary
             ) {
                 Button("Cancel") { model.cancelLogin() }
@@ -275,12 +272,11 @@ struct MenuContentView: View {
         .padding(.bottom, 4)
     }
 
-    /// An empty screen is an invitation to act, not a notice of absence.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("No accounts yet")
                 .font(.system(size: 13, weight: .medium))
-            Text("Add your Claude Code and Codex accounts to see how much headroom each one has left.")
+            Text("Add Claude Code, Codex, or Antigravity to track remaining headroom.")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -305,7 +301,7 @@ struct MenuContentView: View {
                             group.contains { $0.id == frame.key }
                         }
                         sectionHeader(provider)
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 2) {
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                             ForEach(group) { account in
                                 AccountRowView(
                                     account: account,
@@ -383,6 +379,8 @@ struct MenuContentView: View {
             Menu("Add account") {
                 Button("Claude Code") { model.startLogin(provider: .anthropic) }
                 Button("Codex") { model.startLogin(provider: .openai) }
+                Divider()
+                Button("Antigravity (Local)") { model.startLogin(provider: .antigravity) }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -420,14 +418,11 @@ struct MenuContentView: View {
         return false
     }
 
-    /// The section's name, and the control for how it is arranged. The header
-    /// is also the handle the whole section is dragged by, which is why the
-    /// button sits inside it — a click has to reach the button, not start a
-    /// drag of the section.
     private func sectionHeader(_ provider: Provider) -> some View {
         HStack(spacing: 6) {
-            Text(provider.displayName)
-                .font(.system(size: 11, weight: .medium))
+            Text(provider.displayName.uppercased())
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.7)
                 .foregroundStyle(.secondary)
 
             Spacer(minLength: 8)
@@ -440,8 +435,8 @@ struct MenuContentView: View {
             .buttonStyle(.borderless)
             .help(Self.sortHelp(model.sortMode(for: provider)))
         }
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+        .padding(.top, 12)
+        .padding(.bottom, 5)
         // The whole header, not just the label: a 4 pt strip of text is a hard
         // thing to catch.
         .contentShape(Rectangle())
@@ -549,14 +544,31 @@ struct MenuContentView: View {
     }
 }
 
-/// What being held looks like: the thing leaves the surface and follows the
-/// cursor, at full strength and above everything else.
-///
-/// `offset` comes AFTER the shadow and the scale, and outside the animation,
-/// because a held thing has to track the cursor exactly — easing it would feel
-/// like lag. It also changes no layout, which is what leaves the slot it came
-/// from standing empty behind it (see `vacated`), so the way back stays visible
-/// for as long as the drop is undecided.
+/// Subtle dot-matrix surface texture matching the rstack aesthetic.
+private struct DotMatrixBackdrop: View {
+    private let step: CGFloat = 10
+    private let dotSize: CGFloat = 1.5
+
+    var body: some View {
+        Canvas { context, size in
+            let color = Color.primary.opacity(0.045)
+            var y: CGFloat = step / 2
+            while y < size.height {
+                var x: CGFloat = step / 2
+                while x < size.width {
+                    context.fill(
+                        Path(CGRect(x: x, y: y, width: dotSize, height: dotSize)),
+                        with: .color(color)
+                    )
+                    x += step
+                }
+                y += step
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 struct Lift: ViewModifier {
     let held: Bool
     let translation: CGSize

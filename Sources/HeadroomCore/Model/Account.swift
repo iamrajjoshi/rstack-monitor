@@ -3,15 +3,19 @@ import Foundation
 public enum Provider: String, Codable, Sendable, CaseIterable {
     case anthropic
     case openai
+    case antigravity
 
-    /// The products' own names. Anthropic's CLI is Claude Code; OpenAI's is
-    /// Codex. "Claude" alone would name the model, not the thing whose limit
-    /// this is.
     public var displayName: String {
         switch self {
         case .anthropic: "Claude Code"
         case .openai: "Codex"
+        case .antigravity: "Antigravity"
         }
+    }
+
+    /// True for providers that read local usage from disk instead of OAuth APIs.
+    public var isLocal: Bool {
+        self == .antigravity
     }
 }
 

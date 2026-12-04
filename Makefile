@@ -7,15 +7,11 @@ ZIP     = .build/Headroom-AI.zip
 DMG_RW  = .build/headroom-rw.dmg
 MOUNT   = .build/mnt
 
-# Release signing. The team id is part of the certificate's name, so it is not
-# a secret; the certificate itself lives in the login keychain.
-TEAM_ID = A7TM5GYDM3
-SIGN_ID = Developer ID Application: Mariusz Tarnaski ($(TEAM_ID))
+# Release signing. Override TEAM_ID / SIGN_ID if using a different identity.
+TEAM_ID ?= UJ3CRG4CSM
+SIGN_ID ?= Developer ID Application: Raj Joshi ($(TEAM_ID))
 
-# Credentials for notarytool, stored once with:
-#   xcrun notarytool store-credentials headroom-notary \
-#     --apple-id <your Apple ID> --team-id $(TEAM_ID) --password <app-specific password>
-# App-specific passwords come from appleid.apple.com, not your Apple ID password.
+# Credentials for notarytool (App Store Connect API key or keychain profile).
 NOTARY_PROFILE ?= headroom-notary
 
 .PHONY: app run test clean bundle icon sign staple dmg notarize release

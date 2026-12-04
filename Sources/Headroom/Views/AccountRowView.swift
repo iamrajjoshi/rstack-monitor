@@ -1,50 +1,24 @@
 import SwiftUI
 import HeadroomCore
 
-/// One account's cell: its address, and every limit window the provider
-/// reports, each on its own labelled line — the five-hour window, the weekly
-/// one, and any per-model weekly limits. Hiding a window until it crossed a
-/// threshold, as this used to, answers "how much is left?" with silence for
-/// every window that happens to be healthy, and the reader cannot tell that
-/// apart from the window not existing.
-///
-/// Everything that has nothing to say is absent rather than empty. A cell with
-/// no data yet shows its address and one line explaining why — no placeholder
-/// dashes standing in for numbers that do not exist. Placeholders read as
-/// broken data; absence reads as absence.
 struct AccountRowView: View {
     let account: Account
     let usage: AccountUsage?
-    /// When this account's plan renews, as the user told us — neither provider
-    /// reports it. See `RenewalSchedule`.
     let renewal: RenewalSchedule?
     let refresh: () -> Void
     let remove: () -> Void
-    /// Signs this account in again through the browser. The entry is keyed by
-    /// provider and email, so the fresh tokens land on this same row — there
-    /// is nothing to remove first.
     let signIn: () -> Void
-    /// One sign-in at a time: a second would cancel the first mid-browser.
     let isSigningIn: Bool
-    /// Opens the renewal editor, which is drawn over the panel rather than
-    /// inside this cell — see `MenuContentView.renewalEditor`.
     let editRenewal: () -> Void
-    /// What the last reset attempt came to, until `AppModel` clears it.
     let resetMessage: String?
     let isRedeemingReset: Bool
     let redeemReset: () -> Void
 
-    /// Removing an account means signing in through a browser again to undo it,
-    /// so a single stray click must not be enough. The confirmation is inline
-    /// rather than a dialog: a menu bar panel cannot host one reliably — that
-    /// is the same trap that made Settings unclosable.
     @State private var confirmingRemoval = false
-    /// Spending a reset cannot be undone, so it asks first — inline, for the
-    /// same reason as removal.
     @State private var confirmingReset = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(account.email)
                     .font(.system(size: 12, weight: .medium))
@@ -53,9 +27,7 @@ struct AccountRowView: View {
 
                 Spacer(minLength: 4)
 
-                if account.needsReauth {
-                    // A button, not a label: it reads as something to press,
-                    // and for a while pressing it did nothing.
+                if account.needsReauth && !account.provider.isLocal {
                     Button("sign in", action: signIn)
                         .buttonStyle(.borderless)
                         .font(.system(size: 11))
@@ -152,7 +124,16 @@ struct AccountRowView: View {
                 }
             }
         }
-        .padding(.vertical, 5)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 7)
+                .fill(Color.primary.opacity(0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
         .contentShape(Rectangle())
         .contextMenu {
             Button("Remove account") { confirmingRemoval = true }
@@ -286,7 +267,6 @@ private struct WindowLine: View {
     }
 }
 
-/// The usage bar, drawn only when there is a value to draw.
 private struct Bar: View {
     let value: Double
     let color: Color
@@ -294,7 +274,7 @@ private struct Bar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
+                Capsule().fill(Color.primary.opacity(0.10))
                 if value > 0 {
                     Capsule()
                         .fill(color)
@@ -302,6 +282,6 @@ private struct Bar: View {
                 }
             }
         }
-        .frame(height: 4)
+        .frame(height: 4.5)
     }
 }

@@ -18,44 +18,43 @@ public final class LoginFlow: @unchecked Sendable {
         self.openURL = openURL
     }
 
-    public static func defaultProvider(_ provider: Provider) -> any OAuthProvider {
+    public static func defaultProvider(_ provider: Provider) -> (any OAuthProvider)? {
         switch provider {
         case .anthropic: AnthropicOAuth()
         case .openai: OpenAIOAuth()
+        case .antigravity: nil
         }
     }
 
-    /// The redirect path differs between providers — Anthropic uses
-    /// `/callback`, Codex `/auth/callback` (see
-    /// `HeadroomConstants.openAIRedirectURI`). Confusing the two makes the real
-    /// redirect receive a 404 from `CallbackListener`, and the sign-in then
-    /// hangs forever without any error.
     private static func expectedPath(_ provider: Provider) -> String {
         switch provider {
         case .anthropic: "/callback"
         case .openai: "/auth/callback"
+        case .antigravity: ""
         }
     }
 
-    /// A person is signing in through a browser — five minutes is a sensible
-    /// upper bound before the attempt counts as abandoned. Without this limit
-    /// an abandoned sign-in would hold `CallbackListener` (and therefore the
-    /// port — always 1455 for Codex) for the life of the process.
     static let loginTimeout: TimeInterval = 300
 
-    /// The version the app uses.
     public func logIn(provider: Provider) async throws -> Account {
-        try await logIn(
+        if provider.isLocal {
+            let account = Account(
+                provider: provider,
+                email: "Local",
+                expiresAt: .distantFuture
+            )
+            try store.upsert(account)
+            return account
+        }
+        guard let oauth = Self.defaultProvider(provider) else {
+            throw OAuthError.unsupportedProvider
+        }
+        return try await logIn(
             provider: provider,
-            providerFactory: { _ in Self.defaultProvider(provider) }
+            providerFactory: { _ in oauth }
         )
     }
 
-    /// `providerFactory` receives the port we are actually listening on —
-    /// Anthropic's redirect address can only be built once the port is known.
-    /// `profileFactory` lets tests substitute the `GET /api/oauth/profile` call
-    /// (the only extra network request in this flow) without hitting
-    /// Anthropic's real API.
     public func logIn(
         provider: Provider,
         providerFactory: (UInt16) -> any OAuthProvider,
@@ -63,7 +62,9 @@ public final class LoginFlow: @unchecked Sendable {
             try await AnthropicProfileClient().fetch(accessToken: token)
         }
     ) async throws -> Account {
-        let template = Self.defaultProvider(provider)
+        guard let template = Self.defaultProvider(provider) else {
+            throw OAuthError.unsupportedProvider
+        }
 
         // The PKCE pair (and therefore `state`) has to exist BEFORE the
         // listener starts: `start` requires `expectedState`, so that it never
@@ -200,6 +201,8 @@ public final class LoginFlow: @unchecked Sendable {
                 plan: auth?["chatgpt_plan_type"] as? String,
                 accountId: accountId
             )
+        case .antigravity:
+            throw OAuthError.unsupportedProvider
         }
     }
 }

@@ -44,6 +44,7 @@ public enum OAuthError: Error, Equatable {
     /// (`Account.id` is `provider:email`) and would send usage requests without
     /// the required `ChatGPT-Account-Id` header.
     case incompleteCodexIdentity
+    case unsupportedProvider
 }
 
 public protocol OAuthProvider: Sendable {

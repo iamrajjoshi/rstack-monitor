@@ -22,15 +22,33 @@ func drawIcon(into size: CGFloat) -> NSImage {
         let body = NSRect(x: bodyInset, y: bodyInset, width: side - 2 * bodyInset, height: side - 2 * bodyInset)
         let bodyPath = NSBezierPath(roundedRect: body, xRadius: bodyRadius, yRadius: bodyRadius)
 
-        // A quiet slate, so the glyph is what you see rather than the colour.
         NSGraphicsContext.saveGraphicsState()
         bodyPath.setClip()
         let background = NSGradient(
-            starting: NSColor(srgbRed: 0.18, green: 0.21, blue: 0.27, alpha: 1),
-            ending: NSColor(srgbRed: 0.07, green: 0.09, blue: 0.12, alpha: 1)
+            starting: NSColor(srgbRed: 0.09, green: 0.10, blue: 0.12, alpha: 1),
+            ending: NSColor(srgbRed: 0.04, green: 0.045, blue: 0.055, alpha: 1)
         )!
         background.draw(in: body, angle: -90)
+
+        // Subtle dot-matrix texture matching the rstack aesthetic.
+        NSColor(white: 1.0, alpha: 0.055).setFill()
+        let dotStep: CGFloat = 34
+        let dotSize: CGFloat = 5
+        var y = body.minY + dotStep / 2
+        while y < body.maxY {
+            var x = body.minX + dotStep / 2
+            while x < body.maxX {
+                NSBezierPath(rect: NSRect(x: x, y: y, width: dotSize, height: dotSize)).fill()
+                x += dotStep
+            }
+            y += dotStep
+        }
         NSGraphicsContext.restoreGraphicsState()
+
+        // Crisp hairline border around the squircle.
+        bodyPath.lineWidth = 10
+        NSColor(white: 1.0, alpha: 0.09).setStroke()
+        bodyPath.stroke()
 
         // The gauge, drawn like the menu bar glyph: an outline, filled from the
         // bottom, with the remaining space left visibly empty.
