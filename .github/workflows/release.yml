@@ -19,7 +19,7 @@ jobs:
     runs-on: macos-15
     env:
       TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-      SIGN_ID: Developer ID Application: Raj Joshi (${{ vars.APPLE_TEAM_ID }})
+      SIGN_ID: "Developer ID Application: Raj Joshi (${{ vars.APPLE_TEAM_ID }})"
     steps:
       - uses: actions/checkout@v4
 

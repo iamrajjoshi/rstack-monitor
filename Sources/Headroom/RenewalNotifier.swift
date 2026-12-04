@@ -1,5 +1,5 @@
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 import HeadroomCore
 
 /// Hands the reminders `RenewalReminders` computed to the system.
@@ -25,7 +25,7 @@ enum RenewalNotifier {
     /// has to show what the system actually decided.
     static func requestAuthorization() async -> String? {
         guard isAvailable else {
-            return "Notifications need the bundled app — run \"make app\" and open Headroom AI from there."
+            return "Notifications need the bundled app — run \"make app\" and open rstack monitor from there."
         }
         do {
             let granted = try await UNUserNotificationCenter.current()
@@ -46,7 +46,7 @@ enum RenewalNotifier {
     /// is the one that looks fine.
     static func authorizationProblem() async -> String? {
         guard isAvailable else {
-            return "Notifications need the bundled app — run \"make app\" and open Headroom AI from there."
+            return "Notifications need the bundled app — run \"make app\" and open rstack monitor from there."
         }
         switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
         case .authorized, .provisional, .ephemeral:
