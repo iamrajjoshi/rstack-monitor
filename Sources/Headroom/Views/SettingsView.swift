@@ -76,6 +76,23 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
+                Picker("Antigravity daily budget", selection: $model.antigravityDailyBudget) {
+                    Text("Off (counts only)").tag(0)
+                    Text("50 prompts / day").tag(50)
+                    Text("100 prompts / day").tag(100)
+                    Text("200 prompts / day").tag(200)
+                    Text("500 prompts / day").tag(500)
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+
+                Text("Used on Enterprise tiers where Antigravity does not report a consumer quota cap.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Check every \(Int(model.intervalSeconds / 60)) min")
                 Slider(value: $model.intervalSeconds, in: 180...1800, step: 60)
                 Text("Anthropic rejects checks more often than every 3 minutes per account.")

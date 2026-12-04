@@ -266,6 +266,7 @@ public enum AntigravityUsage {
 
     public static func usage(
         from counts: Counts,
+        dailyBudget: Int = 0,
         fetchedAt: Date = Date(),
         calendar: Calendar = .current
     ) -> AccountUsage {
@@ -275,28 +276,36 @@ public enum AntigravityUsage {
             matchingPolicy: .nextTime
         )
 
-        let dailyPct = min(100, (Double(counts.totalDaily) / totalDailyLimit) * 100)
-        let weeklyPct = min(100, (Double(counts.totalWeekly) / totalWeeklyLimit) * 100)
+        let tierBreakdown = Tier.allCases.compactMap { tier -> String? in
+            let d = counts.tierDaily[tier] ?? 0
+            return d > 0 ? "\(tier.label) \(d)" : nil
+        }
+        let breakdownText = tierBreakdown.isEmpty ? "" : " (\(tierBreakdown.joined(separator: ", ")))"
+        let summaryNote = counts.totalWeekly == 0
+            ? "Enterprise · No recent local prompts."
+            : "Enterprise · \(counts.totalDaily) today\(breakdownText) · \(counts.totalWeekly) this week"
 
-        let session = LimitWindow(percent: dailyPct, resetsAt: nextMidnight, label: "Today")
-        let weekly = LimitWindow(percent: weeklyPct, resetsAt: nil, label: "Week")
-
-        let scoped: [LimitWindow] = Tier.allCases.compactMap { tier in
-            let wCount = counts.tierWeekly[tier] ?? 0
-            let dCount = counts.tierDaily[tier] ?? 0
-            guard wCount > 0 || dCount > 0 else { return nil }
-            let dPct = (Double(dCount) / tier.dailyLimit) * 100
-            let wPct = (Double(wCount) / tier.weeklyLimit) * 100
-            let pct = min(100, max(dPct, wPct))
-            return LimitWindow(percent: pct, resetsAt: nil, label: tier.label)
+        if dailyBudget > 0 {
+            let dailyPct = min(100, ((Double(counts.totalDaily) / Double(dailyBudget)) * 1000.0).rounded() / 10.0)
+            let weeklyBudget = Double(dailyBudget * 7)
+            let weeklyPct = min(100, ((Double(counts.totalWeekly) / weeklyBudget) * 1000.0).rounded() / 10.0)
+            return AccountUsage(
+                session: LimitWindow(percent: dailyPct, resetsAt: nextMidnight, label: "Today"),
+                weekly: LimitWindow(percent: weeklyPct, resetsAt: nil, label: "Week"),
+                scoped: [],
+                fetchedAt: fetchedAt,
+                staleness: .fresh,
+                statusNote: summaryNote
+            )
         }
 
         return AccountUsage(
-            session: session,
-            weekly: weekly,
-            scoped: scoped,
+            session: nil,
+            weekly: nil,
+            scoped: [],
             fetchedAt: fetchedAt,
-            staleness: .fresh
+            staleness: .fresh,
+            statusNote: summaryNote
         )
     }
 
@@ -408,13 +417,16 @@ private final class LoopbackTLSDelegate: NSObject, URLSessionDelegate, @unchecke
 
 public struct AntigravityUsageClient: UsageProvider {
     private let brainRootsProvider: @Sendable () -> [URL]
+    private let dailyBudgetProvider: @Sendable () -> Int
     private let preferLiveRPC: Bool
 
     public init(
         brainRootsProvider: @escaping @Sendable () -> [URL] = { AntigravityUsage.defaultBrainRoots() },
+        dailyBudgetProvider: @escaping @Sendable () -> Int = { Preferences().antigravityDailyBudget },
         preferLiveRPC: Bool = true
     ) {
         self.brainRootsProvider = brainRootsProvider
+        self.dailyBudgetProvider = dailyBudgetProvider
         self.preferLiveRPC = preferLiveRPC
     }
 
@@ -424,7 +436,7 @@ public struct AntigravityUsageClient: UsageProvider {
             return live
         }
         let counts = AntigravityUsage.scan(brainRoots: brainRootsProvider(), now: now)
-        return AntigravityUsage.usage(from: counts, fetchedAt: now)
+        return AntigravityUsage.usage(from: counts, dailyBudget: dailyBudgetProvider(), fetchedAt: now)
     }
 
     private func fetchLiveQuotaSummary(fetchedAt: Date) async -> AccountUsage? {

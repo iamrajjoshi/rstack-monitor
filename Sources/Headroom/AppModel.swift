@@ -98,6 +98,15 @@ final class AppModel {
         didSet { preferences.menuBarMetric = menuBarMetric }
     }
 
+    var antigravityDailyBudget = Preferences().antigravityDailyBudget {
+        didSet {
+            preferences.antigravityDailyBudget = antigravityDailyBudget
+            for account in accounts where account.provider == .antigravity {
+                refreshAccount(id: account.id)
+            }
+        }
+    }
+
     /// The slider in Settings is limited to 180...1800; `Preferences` clamps to
     /// the same bounds on read and write, so here we merely mirror the result
     /// of that clamp into `intervalSeconds` rather than computing it twice.

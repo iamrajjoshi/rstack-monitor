@@ -20,6 +20,7 @@ public struct Preferences {
     private static let dismissedUpdateKey = "dismissedUpdateVersion"
     private static let sectionOrderKey = "sectionOrder"
     private static let notifiesRenewalsKey = "notifiesRenewals"
+    private static let antigravityDailyBudgetKey = "antigravityDailyBudget"
 
     // Per-provider, so that one section's arrangement says nothing about the
     // other's — which is the whole reason the control sits in each header.
@@ -35,6 +36,13 @@ public struct Preferences {
     public var notifiesRenewals: Bool {
         get { defaults.bool(forKey: Self.notifiesRenewalsKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.notifiesRenewalsKey) }
+    }
+
+    /// Optional self-imposed daily prompt budget for Antigravity local tracking.
+    /// `0` means counts-only (no artificial percentage cap).
+    public var antigravityDailyBudget: Int {
+        get { max(0, defaults.integer(forKey: Self.antigravityDailyBudgetKey)) }
+        nonmutating set { defaults.set(max(0, newValue), forKey: Self.antigravityDailyBudgetKey) }
     }
 
     public init(defaults: UserDefaults = .standard) {

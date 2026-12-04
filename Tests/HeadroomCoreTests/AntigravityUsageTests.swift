@@ -63,16 +63,17 @@ struct AntigravityUsageTests {
             tierDaily: [.neon: 5, .flash: 20],
             tierWeekly: [.neon: 15, .flash: 85]
         )
-        let usage = AntigravityUsage.usage(from: counts, fetchedAt: Date())
-        #expect(usage.session?.label == "Today")
-        #expect(usage.session?.percent == 25)
-        #expect(usage.weekly?.label == "Week")
-        #expect(usage.weekly?.percent == 20)
-        #expect(usage.scoped.map(\.label) == ["Neon", "Flash"])
-        // Neon: max(5/25=20%, 15/30=50%) = 50%
-        #expect(usage.scoped[0].percent == 50)
-        // Flash: max(20/100=20%, 85/500=17%) = 20%
-        #expect(usage.scoped[1].percent == 20)
+        // Counts-only mode (default dailyBudget == 0): no artificial percentage cap
+        let countsOnly = AntigravityUsage.usage(from: counts, dailyBudget: 0, fetchedAt: Date())
+        #expect(countsOnly.windows.isEmpty)
+        #expect(countsOnly.statusNote == "Enterprise · 25 today (Neon 5, Flash 20) · 100 this week")
+
+        // Custom daily budget mode (e.g. 100/day -> 25% today, 100/700 = 14.3% week)
+        let budgeted = AntigravityUsage.usage(from: counts, dailyBudget: 100, fetchedAt: Date())
+        #expect(budgeted.session?.label == "Today")
+        #expect(budgeted.session?.percent == 25)
+        #expect(budgeted.weekly?.label == "Week")
+        #expect(budgeted.weekly?.percent == 14.3)
     }
 
     @Test func discoversBothGeminiAndRstackBrainRoots() throws {
