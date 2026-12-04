@@ -13,9 +13,19 @@ public enum CodexUsage {
         struct ResetSummary: Decodable {
             let availableCount: Int?
         }
+        struct Credits: Decodable {
+            let hasCredits: Bool?
+            let unlimited: Bool?
+            let overageLimitReached: Bool?
+        }
+        struct SpendControl: Decodable {
+            let reached: Bool?
+        }
         let email: String?
         let planType: String?
         let rateLimit: RateLimit?
+        let credits: Lenient<Credits>?
+        let spendControl: Lenient<SpendControl>?
         // `Lenient`, not a bare `ResetSummary?` — a malformed reset block must
         // not throw and take the rate-limit windows down with it; see
         // `Lenient`.
@@ -88,9 +98,30 @@ public enum CodexUsage {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let response = try decoder.decode(Response.self, from: data)
 
+        var session = window(response.rateLimit?.primaryWindow, label: "5 hours")
+        let weekly = window(response.rateLimit?.secondaryWindow, label: "Week")
+
+        // Usage-based Business plans (e.g. `self_serve_business_usage_based`)
+        // have no fixed 5-hour/weekly rate-limit windows; they report credits
+        // and spend_control instead.
+        if session == nil && weekly == nil {
+            let isUsageBased = response.planType?.contains("usage_based") == true
+                || response.credits?.value?.hasCredits == true
+                || response.credits?.value?.unlimited == true
+            if isUsageBased {
+                let capped = response.credits?.value?.overageLimitReached == true
+                    || response.spendControl?.value?.reached == true
+                session = LimitWindow(
+                    percent: capped ? 100 : 0,
+                    resetsAt: nil,
+                    label: "Usage-based"
+                )
+            }
+        }
+
         let usage = AccountUsage(
-            session: window(response.rateLimit?.primaryWindow, label: "5 hours"),
-            weekly: window(response.rateLimit?.secondaryWindow, label: "Week"),
+            session: session,
+            weekly: weekly,
             scoped: [],
             fetchedAt: fetchedAt,
             staleness: .fresh,

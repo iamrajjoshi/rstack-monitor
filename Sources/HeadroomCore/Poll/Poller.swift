@@ -21,6 +21,7 @@ public actor Poller {
     public private(set) var cache: [String: AccountUsage] = [:]
     private var nextDueAt: [String: Date] = [:]
     private var failureCount: [String: Int] = [:]
+    private var lastErrorMessage: [String: String] = [:]
     /// When each account was last ATTEMPTED — success or failure alike —
     /// independent of `nextDueAt` (which a forced refresh ignores). This is the
     /// one thing a forced "Check now" may never skip: the hard 180-second floor
@@ -81,6 +82,7 @@ public actor Poller {
         lastAttempt[id] = nil
         nextDueAt[id] = nil
         failureCount[id] = nil
+        lastErrorMessage[id] = nil
     }
 
     /// A token lives for hours, so it is renewed only just before it expires —
@@ -132,6 +134,7 @@ public actor Poller {
         do {
             let result = try await provider.fetch(account: current)
             failureCount[account.id] = 0
+            lastErrorMessage[account.id] = nil
             nextDueAt[account.id] = now.addingTimeInterval(max(interval, Self.minimumInterval))
             // This fetch started (`now`, captured above) before a reset was
             // applied to this account's cache — its numbers are the pre-reset
@@ -146,7 +149,9 @@ public actor Poller {
             return result
         } catch UsageError.rateLimited {
             await increaseBackoff(account.id)
-            return await lastValueOr(account: account, description: "Rate limited. Trying again later.")
+            let msg = "Rate limited by \(account.provider.displayName). Retrying later."
+            lastErrorMessage[account.id] = msg
+            return await lastValueOr(account: account, description: msg)
         } catch UsageError.organizationNotAllowed {
             // The token works — it is the organisation it bound to that does
             // not report usage. We do not set `needsReauth`, because "sign in
@@ -442,7 +447,8 @@ public actor Poller {
                 }
                 failureCount[account.id] = 0
             } else if nextDue(for: account) > now {
-                let result = await lastValueOr(account: account, description: "Waiting out the backoff after an error.")
+                let reason = lastErrorMessage[account.id] ?? "Waiting out the backoff after an error."
+                let result = await lastValueOr(account: account, description: reason)
                 results[account.id] = result
                 await onResult?(account.id, result)
                 continue

@@ -2,30 +2,22 @@ import SwiftUI
 import AppKit
 import HeadroomCore
 
-/// The menu bar indicator: one rounded rectangle per provider, filled from the
-/// bottom up to that provider's best account. The empty space on top is,
-/// literally, the headroom that is left.
-///
-/// The whole label is drawn as a single `NSImage`, text included, rather than
-/// composed from SwiftUI views. A `MenuBarExtra` label renders only the first
-/// element of a `ForEach` — measured: 31 pt for what should have been two
-/// glyphs — so anything dynamic has to be one image by the time SwiftUI sees
-/// it. Being a template image also gets it the correct colour in a light bar,
-/// a dark bar and the highlighted state.
+/// Renders the menu bar status item as a single template `NSImage` containing
+/// each provider's vector logo, percentage, and mini fill bar.
 enum MenuBarIcon {
-    /// Sized to match the system icons in the menu bar.
-    private static let glyph = NSSize(width: 13, height: 16)
-    private static let glyphToText: CGFloat = 3
-    private static let betweenReadings: CGFloat = 7
-    private static let dot = NSSize(width: 4, height: 4)
-    private static let beforeDot: CGFloat = 5
+    private static let height: CGFloat = 18
+    private static let logoSize: CGFloat = 12
+    private static let logoToMetric: CGFloat = 4
+    private static let betweenReadings: CGFloat = 10
+    private static let compactGaugeWidth: CGFloat = 5
+    private static let barHeight: CGFloat = 2
+    private static let dotSize: CGFloat = 4
+    private static let beforeDot: CGFloat = 6
 
     private static var textFont: NSFont {
-        .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
     }
 
-    /// `AppModel` lives on the main actor, so reading its state has to be
-    /// isolated to it — otherwise strict concurrency rejects the build.
     @MainActor
     static func label(for model: AppModel) -> some View {
         Image(nsImage: image(
@@ -35,59 +27,91 @@ enum MenuBarIcon {
         ))
     }
 
-    /// `renewalDue` adds a dot after the readings. Deliberately NOT drawn into
-    /// the glyphs: their fill means how much of a limit is gone, and a renewal
-    /// says nothing about that. Two meanings in one shape would make the icon
-    /// unreadable in both.
     static func image(
         readings: [MenuBarReading],
         showsPercent: Bool,
         renewalDue: Bool = false
     ) -> NSImage {
-        // No accounts at all still needs a glyph to click on.
-        let parts: [(fill: Double?, text: String?)] = readings.isEmpty
-            ? [(nil, nil)]
-            : readings.map { (fill: $0.fill, text: showsPercent ? $0.text : nil) }
+        if readings.isEmpty {
+            return fallbackGlyph()
+        }
 
         let attributes: [NSAttributedString.Key: Any] = [
             .font: textFont,
             .foregroundColor: NSColor.black,
         ]
 
+        struct Item {
+            let provider: Provider
+            let fill: Double?
+            let text: String?
+            let textSize: NSSize
+        }
+
+        let items: [Item] = readings.map { reading in
+            let text = showsPercent ? (reading.text ?? "–") : nil
+            let size = text.map { ($0 as NSString).size(withAttributes: attributes) } ?? .zero
+            return Item(provider: reading.provider, fill: reading.fill, text: text, textSize: size)
+        }
+
         var width: CGFloat = 0
-        for (index, part) in parts.enumerated() {
+        for (index, item) in items.enumerated() {
             if index > 0 { width += betweenReadings }
-            width += glyph.width
-            if let text = part.text {
-                width += glyphToText + (text as NSString).size(withAttributes: attributes).width
+            width += logoSize + logoToMetric
+            if item.text != nil {
+                width += max(item.textSize.width, 22)
+            } else {
+                width += compactGaugeWidth
             }
         }
-        if renewalDue { width += beforeDot + dot.width }
+        if renewalDue { width += beforeDot + dotSize }
 
-        let image = NSImage(size: NSSize(width: width, height: glyph.height), flipped: false) { _ in
+        let image = NSImage(size: NSSize(width: ceil(width), height: height), flipped: false) { _ in
             var x: CGFloat = 0
-            for (index, part) in parts.enumerated() {
+            for (index, item) in items.enumerated() {
                 if index > 0 { x += betweenReadings }
-                draw(fill: part.fill, in: NSRect(x: x, y: 0, width: glyph.width, height: glyph.height))
-                x += glyph.width
-                if let text = part.text {
-                    x += glyphToText
-                    let size = (text as NSString).size(withAttributes: attributes)
-                    (text as NSString).draw(
-                        at: NSPoint(x: x, y: (glyph.height - size.height) / 2),
-                        withAttributes: attributes
+
+                // Provider vector logo
+                NSColor.black.setFill()
+                NSColor.black.setStroke()
+                let logoRect = NSRect(
+                    x: x,
+                    y: (height - logoSize) / 2,
+                    width: logoSize,
+                    height: logoSize
+                )
+                ProviderLogos.draw(item.provider, in: logoRect)
+                x += logoSize + logoToMetric
+
+                if let text = item.text {
+                    let colWidth = max(item.textSize.width, 22)
+                    // Percentage text stacked cleanly above a 2pt progress bar
+                    let textX = x + (colWidth - item.textSize.width) / 2
+                    let textY = (height - item.textSize.height) / 2 + 1.5
+                    (text as NSString).draw(at: NSPoint(x: textX, y: textY), withAttributes: attributes)
+
+                    drawHorizontalBar(
+                        fill: item.fill,
+                        in: NSRect(x: x, y: 1.5, width: colWidth, height: barHeight)
                     )
-                    x += size.width
+                    x += colWidth
+                } else {
+                    drawVerticalGauge(
+                        fill: item.fill,
+                        in: NSRect(x: x, y: 2, width: compactGaugeWidth, height: height - 4)
+                    )
+                    x += compactGaugeWidth
                 }
             }
+
             if renewalDue {
                 x += beforeDot
                 NSColor.black.setFill()
                 NSBezierPath(ovalIn: NSRect(
                     x: x,
-                    y: (glyph.height - dot.height) / 2,
-                    width: dot.width,
-                    height: dot.height
+                    y: (height - dotSize) / 2,
+                    width: dotSize,
+                    height: dotSize
                 )).fill()
             }
             return true
@@ -96,32 +120,43 @@ enum MenuBarIcon {
         return image
     }
 
-    /// `fill` ranges over 0...100; `nil` draws the outline alone, so missing
-    /// data does not look like a completely empty account.
-    private static func draw(fill: Double?, in rect: NSRect) {
-        let body = rect.insetBy(dx: 1, dy: 1.5)
-        let radius: CGFloat = 3.5
+    private static func drawHorizontalBar(fill: Double?, in rect: NSRect) {
+        let radius = rect.height / 2
+        NSColor.black.withAlphaComponent(0.25).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
 
-        let outline = NSBezierPath(roundedRect: body, xRadius: radius, yRadius: radius)
-        outline.lineWidth = 1.3
+        guard let fill, fill > 0 else { return }
+        let ratio = min(max(fill / 100, 0), 1)
+        let fillWidth = max(2, rect.width * ratio)
+        NSColor.black.setFill()
+        NSBezierPath(
+            roundedRect: NSRect(x: rect.minX, y: rect.minY, width: fillWidth, height: rect.height),
+            xRadius: radius,
+            yRadius: radius
+        ).fill()
+    }
+
+    private static func drawVerticalGauge(fill: Double?, in rect: NSRect) {
+        let radius: CGFloat = 2
+        let outline = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        outline.lineWidth = 1.1
         NSColor.black.setStroke()
         outline.stroke()
 
         guard let fill, fill > 0 else { return }
-
-        // The fill sits inside the outline, so the stroke stays legible even at
-        // 100%.
-        let inner = body.insetBy(dx: 1.6, dy: 1.6)
+        let inner = rect.insetBy(dx: 1.2, dy: 1.2)
         let ratio = min(max(fill / 100, 0), 1)
-        let height = inner.height * ratio
-        guard height > 0.4 else { return }
-
-        // Clipped to the inner shape so that at full level the corners are
-        // rounded exactly like the outline.
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: inner, xRadius: radius - 1.6, yRadius: radius - 1.6).setClip()
+        let fillHeight = max(1, inner.height * ratio)
         NSColor.black.setFill()
-        NSBezierPath(rect: NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: height)).fill()
-        NSGraphicsContext.restoreGraphicsState()
+        NSBezierPath(rect: NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: fillHeight)).fill()
+    }
+
+    private static func fallbackGlyph() -> NSImage {
+        let image = NSImage(size: NSSize(width: 14, height: height), flipped: false) { _ in
+            drawVerticalGauge(fill: nil, in: NSRect(x: 1, y: 2, width: 12, height: height - 4))
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }

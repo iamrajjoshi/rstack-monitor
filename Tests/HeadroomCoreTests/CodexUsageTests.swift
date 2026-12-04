@@ -34,3 +34,17 @@ private func codexFixture() throws -> Data {
     #expect(result.usage.windows.isEmpty)
     #expect(result.usage.knownPercent == nil)
 }
+
+@Test func usageBasedBusinessPlanWithoutRateLimitReportsHealthyWindow() throws {
+    let json = #"{"plan_type":"self_serve_business_usage_based","rate_limit":null,"credits":{"has_credits":true,"overage_limit_reached":false},"spend_control":{"reached":false}}"#
+    let result = try CodexUsage.parse(Data(json.utf8), fetchedAt: Date())
+    #expect(result.usage.session?.label == "Usage-based")
+    #expect(result.usage.session?.percent == 0)
+}
+
+@Test func usageBasedBusinessPlanAtSpendCapReportsFull() throws {
+    let json = #"{"plan_type":"self_serve_business_usage_based","rate_limit":null,"credits":{"has_credits":true,"overage_limit_reached":true},"spend_control":{"reached":false}}"#
+    let result = try CodexUsage.parse(Data(json.utf8), fetchedAt: Date())
+    #expect(result.usage.session?.label == "Usage-based")
+    #expect(result.usage.session?.percent == 100)
+}

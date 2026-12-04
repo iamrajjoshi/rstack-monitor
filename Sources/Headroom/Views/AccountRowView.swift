@@ -21,7 +21,7 @@ struct AccountRowView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(account.email)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
 
@@ -87,7 +87,7 @@ struct AccountRowView: View {
                 resetConfirmation(resets)
             } else {
                 ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
-                    WindowLine(window: window)
+                    WindowLine(window: window, provider: account.provider)
                 }
 
                 if let renewal {
@@ -223,47 +223,40 @@ struct AccountRowView: View {
     }
 }
 
-/// One limit window: what it is, how much of it is gone, and when it comes
-/// back.
 private struct WindowLine: View {
     let window: LimitWindow
+    let provider: Provider
 
     var body: some View {
         HStack(spacing: 6) {
             Text(window.label)
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 60, alignment: .leading)
+                .frame(width: 72, alignment: .leading)
 
             Bar(value: window.percent, color: color)
 
             Text("\(Int(window.percent))%")
-                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(window.percent >= 80 ? color : .primary)
                 .lineLimit(1)
-                // "100%" measures 30.1 pt at this size, so a 30 pt column wrapped
-                // it onto two lines — at exactly the moment the number matters most.
-                .frame(width: 36, alignment: .trailing)
+                .frame(width: 38, alignment: .trailing)
 
             if let resetsAt = window.resetsAt {
                 Text(ResetFormatter.string(for: resetsAt))
-                    .font(.system(size: 10).monospacedDigit())
+                    .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    // "11 Sep 08:00" measures 66 pt at this size; 56 cut it off.
-                    .frame(width: 70, alignment: .trailing)
+                    .frame(width: 72, alignment: .trailing)
             }
         }
     }
 
-    /// Colour appears only once something needs attention. There is no green
-    /// anywhere: a panel where everything glows green teaches the eye to scroll
-    /// past it, and then red stops working too.
     private var color: Color {
         if window.percent >= 100 { return .red }
         if window.percent >= 80 { return .orange }
-        return .primary.opacity(0.55)
+        return ProviderLogos.accentColor(for: provider).opacity(0.85)
     }
 }
 
@@ -274,7 +267,7 @@ private struct Bar: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.10))
+                Capsule().fill(Color.primary.opacity(0.12))
                 if value > 0 {
                     Capsule()
                         .fill(color)
@@ -282,6 +275,6 @@ private struct Bar: View {
                 }
             }
         }
-        .frame(height: 4.5)
+        .frame(height: 5)
     }
 }

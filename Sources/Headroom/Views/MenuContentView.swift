@@ -61,7 +61,7 @@ struct MenuContentView: View {
             : [GridItem(.flexible(), alignment: .topLeading)]
     }
 
-    private var panelWidth: CGFloat { isWide ? 580 : 380 }
+    private var panelWidth: CGFloat { isWide ? 600 : 390 }
 
     /// The account whose renewal is being edited, or none. Held here rather
     /// than in the cell because the editor is drawn over the whole panel.
@@ -419,9 +419,11 @@ struct MenuContentView: View {
 
     private func sectionHeader(_ provider: Provider) -> some View {
         HStack(spacing: 6) {
+            ProviderLogoView(provider: provider, size: 13)
+
             Text(provider.displayName.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.7)
+                .font(.system(size: 10.5, weight: .semibold))
+                .tracking(0.8)
                 .foregroundStyle(.secondary)
 
             Spacer(minLength: 8)
@@ -435,7 +437,7 @@ struct MenuContentView: View {
             .help(Self.sortHelp(model.sortMode(for: provider)))
         }
         .padding(.top, 12)
-        .padding(.bottom, 5)
+        .padding(.bottom, 6)
         // The whole header, not just the label: a 4 pt strip of text is a hard
         // thing to catch.
         .contentShape(Rectangle())
