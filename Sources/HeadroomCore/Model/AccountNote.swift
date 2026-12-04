@@ -31,6 +31,6 @@ public enum AccountNote {
         if case .cached(let since) = usage.staleness {
             return "Last checked \(ResetFormatter.stringSince(since))."
         }
-        return nil
+        return usage.statusNote
     }
 }

@@ -6,6 +6,7 @@ public enum CodexUsage {
             struct Window: Decodable {
                 let usedPercent: Double?
                 let resetAt: Double?
+                let limitWindowSeconds: Double?
             }
             let primaryWindow: Window?
             let secondaryWindow: Window?
@@ -17,6 +18,7 @@ public enum CodexUsage {
             let hasCredits: Bool?
             let unlimited: Bool?
             let overageLimitReached: Bool?
+            let balance: String?
         }
         struct SpendControl: Decodable {
             struct IndividualLimit: Decodable {
@@ -38,10 +40,14 @@ public enum CodexUsage {
         let rateLimitResetCredits: Lenient<ResetSummary>?
     }
 
-    /// Built only from a percentage the provider actually sent — an absent
-    /// window is left out rather than reported as zero.
-    private static func window(_ window: Response.RateLimit.Window?, label: String) -> LimitWindow? {
+    private static func window(_ window: Response.RateLimit.Window?, defaultLabel: String) -> LimitWindow? {
         guard let used = window?.usedPercent else { return nil }
+        let label: String
+        if let secs = window?.limitWindowSeconds, secs >= 5 * 86_400 {
+            label = "Week"
+        } else {
+            label = defaultLabel
+        }
         return LimitWindow(
             percent: used,
             resetsAt: window?.resetAt.map { Date(timeIntervalSince1970: $0) },
@@ -104,9 +110,13 @@ public enum CodexUsage {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let response = try decoder.decode(Response.self, from: data)
 
-        var session = window(response.rateLimit?.primaryWindow, label: "5 hours")
-        let weekly = window(response.rateLimit?.secondaryWindow, label: "Week")
+        var session = window(response.rateLimit?.primaryWindow, defaultLabel: "5 hours")
+        let weekly = window(response.rateLimit?.secondaryWindow, defaultLabel: "Week")
         var statusNote: String?
+
+        if let rawBal = response.credits?.value?.balance, let bal = Double(rawBal), bal > 0 {
+            statusNote = "\(LocalTokenStats.formatCompact(Int(bal.rounded()))) credits available"
+        }
 
         // Usage-based Business plans (e.g. `self_serve_business_usage_based`)
         // have no fixed 5-hour/weekly rate-limit windows; they report credits
