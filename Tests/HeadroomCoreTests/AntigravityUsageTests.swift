@@ -133,9 +133,35 @@ struct AntigravityUsageTests {
         }
         """
         let usage = try #require(AntigravityUsage.parseQuotaSummary(Data(json.utf8)))
-        #expect(usage.windows.map(\.label) == ["Gemini Pro", "Gemini Flash", "Claude / GPT"])
+        #expect(usage.windows.map(\.label) == ["Gemini", "Carbon", "Flash", "Claude / GPT"])
         #expect(usage.windows[0].percent == 25)
-        #expect(usage.windows[1].percent == 0)
-        #expect(usage.windows[2].percent == 60)
+        #expect(usage.windows[1].percent == 10)
+        #expect(usage.windows[2].percent == 0)
+        #expect(usage.windows[3].percent == 60)
+    }
+
+    @Test func computesWindowPaceAndRunoutWhenBurningFast() throws {
+        let now = Date()
+        // 5-hour window, 4 hours remaining -> 20% elapsed, 60% used -> burning fast!
+        let window = LimitWindow(percent: 60, resetsAt: now.addingTimeInterval(4 * 3600), label: "5 hours")
+        let pace = try #require(WindowPace.compute(for: window, now: now))
+        #expect(abs(pace.elapsedFraction - 0.20) < 0.01)
+        #expect(pace.isAheadOfPace)
+        #expect(pace.estimatedRunout != nil)
+    }
+
+    @Test func computesOnPaceWhenUsageTracksBehindElapsedTime() throws {
+        let now = Date()
+        // 7-day window, 1 day remaining -> ~86% elapsed, 60% used -> on pace!
+        let window = LimitWindow(percent: 60, resetsAt: now.addingTimeInterval(86_400), label: "Week")
+        let pace = try #require(WindowPace.compute(for: window, now: now))
+        #expect(!pace.isAheadOfPace)
+        #expect(pace.estimatedRunout == nil)
+    }
+
+    @Test func formatsCompactLocalTokenSummaryWithCacheHitRate() {
+        let stats = LocalTokenStats(inputTokens: 400_000, cacheReadTokens: 1_600_000, outputTokens: 50_000)
+        #expect(stats.cacheHitPercent == 80)
+        #expect(stats.formattedSummary == "Today · 450.0K tok · 80% cache")
     }
 }

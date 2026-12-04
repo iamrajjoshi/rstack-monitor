@@ -332,11 +332,13 @@ public enum AntigravityUsage {
 
         func pool(for bucket: QuotaSummaryEnvelope.ResponseBody.Group.Bucket) -> String {
             let key = "\(bucket.bucketId ?? "") \(bucket.displayName ?? "")".lowercased()
-            if key.contains("flash") { return "Gemini Flash" }
+            if key.contains("argon") { return "Argon" }
+            if key.contains("carbon") { return "Carbon" }
+            if key.contains("flash") { return "Flash" }
             if key.contains("claude") || key.contains("gpt") || key.contains("opus") || key.contains("sonnet") {
                 return "Claude / GPT"
             }
-            return "Gemini Pro"
+            return "Gemini"
         }
 
         let isoWithFrac = ISO8601DateFormatter()
@@ -362,7 +364,7 @@ public enum AntigravityUsage {
             }
         }
 
-        let orderedNames = ["Gemini Pro", "Gemini Flash", "Claude / GPT"]
+        let orderedNames = ["Gemini", "Argon", "Carbon", "Flash", "Claude / GPT"]
         let windows: [LimitWindow] = orderedNames.compactMap { name in
             guard let entry = tightest[name] else { return nil }
             let usedPercent = min(max((1.0 - entry.remaining) * 100.0, 0), 100)

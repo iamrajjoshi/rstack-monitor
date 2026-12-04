@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var storeProblem: String?
     private(set) var usage: [String: AccountUsage] = [:]
     private(set) var isRefreshing = false
+    private(set) var todayTokenSummary: String?
 
     /// The initial value reads `Preferences()` directly (not through
     /// `self.preferences`, because `self` does not exist yet in a property
@@ -673,6 +674,9 @@ final class AppModel {
             }
         )
         loadAccounts()
+        todayTokenSummary = await Task.detached(priority: .utility) {
+            LocalTokenStats.scanToday().formattedSummary
+        }.value
         isRefreshing = false
     }
 }

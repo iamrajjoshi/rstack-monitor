@@ -387,6 +387,13 @@ struct MenuContentView: View {
 
             Spacer()
 
+            if let summary = model.todayTokenSummary {
+                Text(summary)
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
             Button { model.refreshNow() } label: {
                 Image(systemName: "arrow.clockwise")
             }

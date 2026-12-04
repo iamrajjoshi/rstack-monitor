@@ -51,6 +51,22 @@ public struct Account: Codable, Sendable, Equatable, Identifiable {
     /// duplicate.
     public var id: String { "\(provider.rawValue):\(email.lowercased())" }
 
+    /// Short display label for the account's subscription tier, if known.
+    public var planBadge: String? {
+        guard let raw = plan?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
+            return nil
+        }
+        if raw.contains("ultra") { return "Ultra" }
+        if raw.contains("max") { return "Max" }
+        if raw.contains("team") { return "Team" }
+        if raw.contains("business") { return "Business" }
+        if raw.contains("enterprise") { return "Enterprise" }
+        if raw.contains("pro") { return "Pro" }
+        if raw.contains("plus") { return "Plus" }
+        if raw.contains("free") { return "Free" }
+        return raw.capitalized
+    }
+
     public init(
         provider: Provider,
         email: String,

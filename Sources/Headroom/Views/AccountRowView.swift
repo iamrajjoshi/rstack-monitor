@@ -25,6 +25,18 @@ struct AccountRowView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
 
+                if let badge = account.planBadge {
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            Capsule().fill(Color.primary.opacity(0.08))
+                        )
+                        .fixedSize()
+                }
+
                 Spacer(minLength: 4)
 
                 if account.needsReauth && !account.provider.isLocal {
@@ -227,6 +239,10 @@ private struct WindowLine: View {
     let window: LimitWindow
     let provider: Provider
 
+    private var pace: WindowPace? {
+        WindowPace.compute(for: window)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Text(window.label)
@@ -235,7 +251,7 @@ private struct WindowLine: View {
                 .lineLimit(1)
                 .frame(width: 72, alignment: .leading)
 
-            Bar(value: window.percent, color: color)
+            Bar(value: window.percent, color: color, pace: pace)
 
             Text("\(Int(window.percent))%")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -251,6 +267,7 @@ private struct WindowLine: View {
                     .frame(width: 72, alignment: .trailing)
             }
         }
+        .help(pace?.helpText ?? "")
     }
 
     private var color: Color {
@@ -263,18 +280,28 @@ private struct WindowLine: View {
 private struct Bar: View {
     let value: Double
     let color: Color
+    let pace: WindowPace?
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(height: 5)
                 if value > 0 {
                     Capsule()
                         .fill(color)
-                        .frame(width: max(3, geometry.size.width * min(max(value / 100, 0), 1)))
+                        .frame(width: max(3, geometry.size.width * min(max(value / 100, 0), 1)), height: 5)
+                }
+                if let pace, pace.elapsedFraction > 0.02, pace.elapsedFraction < 0.98 {
+                    Rectangle()
+                        .fill(pace.isAheadOfPace ? Color.orange : Color.primary.opacity(0.45))
+                        .frame(width: 1.5, height: 8)
+                        .offset(x: geometry.size.width * pace.elapsedFraction - 0.75)
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: 5)
+        .frame(height: 8)
     }
 }
