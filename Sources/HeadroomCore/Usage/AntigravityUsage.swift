@@ -367,7 +367,8 @@ public enum AntigravityUsage {
         let orderedNames = ["Gemini", "Argon", "Carbon", "Flash", "Claude / GPT"]
         let windows: [LimitWindow] = orderedNames.compactMap { name in
             guard let entry = tightest[name] else { return nil }
-            let usedPercent = min(max((1.0 - entry.remaining) * 100.0, 0), 100)
+            let rawPercent = ((1.0 - entry.remaining) * 1000.0).rounded() / 10.0
+            let usedPercent = min(max(rawPercent, 0), 100)
             return LimitWindow(percent: usedPercent, resetsAt: entry.resetsAt, label: name)
         }
 
