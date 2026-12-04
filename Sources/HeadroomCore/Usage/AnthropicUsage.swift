@@ -156,10 +156,62 @@ public enum AnthropicUsage {
             resets: resets(from: response.cedarEmber?.value, fetchedAt: fetchedAt)
         )
     }
+
+    /// Parses `anthropic-ratelimit-unified-*` response headers returned by
+    /// `POST /v1/messages` when `/api/oauth/usage` is rate-limited (429).
+    public static func parseRateLimitHeaders(
+        _ headers: [AnyHashable: Any],
+        fetchedAt: Date
+    ) -> AccountUsage? {
+        var lower: [String: String] = [:]
+        for (k, v) in headers {
+            if let key = k as? String, let val = v as? String {
+                lower[key.lowercased()] = val
+            }
+        }
+
+        func window(utilKey: String, resetKey: String, label: String) -> LimitWindow? {
+            guard let raw = lower[utilKey], let fraction = Double(raw) else { return nil }
+            let resetsAt = lower[resetKey].flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
+            return LimitWindow(percent: min(max(fraction * 100, 0), 100), resetsAt: resetsAt, label: label)
+        }
+
+        let session = window(
+            utilKey: "anthropic-ratelimit-unified-5h-utilization",
+            resetKey: "anthropic-ratelimit-unified-5h-reset",
+            label: "5 hours"
+        )
+        let weekly = window(
+            utilKey: "anthropic-ratelimit-unified-7d-utilization",
+            resetKey: "anthropic-ratelimit-unified-7d-reset",
+            label: "Week"
+        )
+        var scoped: [LimitWindow] = []
+        if let overage = window(
+            utilKey: "anthropic-ratelimit-unified-overage-utilization",
+            resetKey: "anthropic-ratelimit-unified-overage-reset",
+            label: "Overage"
+        ) {
+            scoped.append(overage)
+        }
+
+        guard session != nil || weekly != nil || !scoped.isEmpty else { return nil }
+        return AccountUsage(
+            session: session,
+            weekly: weekly,
+            scoped: scoped,
+            fetchedAt: fetchedAt,
+            staleness: .fresh
+        )
+    }
 }
 
 public struct AnthropicUsageClient: UsageProvider {
     private let session: URLSession
+    private static let messagesURL = URL(string: "https://api.anthropic.com/v1/messages")!
+    private static let probeBody = Data(
+        #"{"model":"claude-haiku-4-5-20251001","max_tokens":1,"messages":[{"role":"user","content":"."}]}"#.utf8
+    )
 
     public init(session: URLSession = .shared) {
         self.session = session
@@ -172,7 +224,34 @@ public struct AnthropicUsageClient: UsageProvider {
         request.setValue(HeadroomConstants.anthropicUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await session.data(for: request)
-        try checkStatus(response, body: data)
-        return try AnthropicUsage.parse(data, fetchedAt: Date())
+        do {
+            try checkStatus(response, body: data)
+            return try AnthropicUsage.parse(data, fetchedAt: Date())
+        } catch UsageError.rateLimited {
+            if let fallback = try await fetchViaRateLimitHeaders(account: account) {
+                return fallback
+            }
+            throw UsageError.rateLimited
+        }
+    }
+
+    /// Fallback when `/api/oauth/usage` answers 429: sends a 1-token Haiku probe
+    /// and reads `anthropic-ratelimit-unified-*` headers (present on both 200 and 429).
+    private func fetchViaRateLimitHeaders(account: Account) async throws -> AccountUsage? {
+        var request = URLRequest(url: Self.messagesURL)
+        request.httpMethod = "POST"
+        request.httpBody = Self.probeBody
+        request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        request.setValue(HeadroomConstants.anthropicBeta, forHTTPHeaderField: "anthropic-beta")
+        request.setValue(HeadroomConstants.anthropicUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return nil }
+        if http.statusCode == 401 || http.statusCode == 403 {
+            try checkStatus(response, body: data)
+        }
+        return AnthropicUsage.parseRateLimitHeaders(http.allHeaderFields, fetchedAt: Date())
     }
 }
